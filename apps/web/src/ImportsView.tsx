@@ -3,6 +3,7 @@ import { api } from "./api";
 import { cachePreview } from "./importsPreview";
 import { authorizeYouTubeImport, enqueueSelectedYouTube, useDownloads } from "./downloadQueue";
 import { YouTubeTrackArt, YouTubeCollectionArt } from "./YouTubeArt";
+import { PreviewFavoriteButton } from "./PreviewFavoriteButton";
 import { CoverArtwork } from "./CoverArtwork";
 import { usePlayer, usePlayerProgress } from "./Player";
 import type { ImportLocation } from "./musicNavigation";
@@ -677,6 +678,7 @@ export function ImportsView({
                   </div>}
                 </div>
                 <div className="waxloom-import-track-tools">
+                  <PreviewFavoriteButton track={{ recording_mbid: "yt:" + track.id, artist: edits?.artist ?? track.suggested_artist, title: edits?.title ?? track.suggested_title }} youtube={track} />
                   <span className="waxloom-import-duration">{queued ? queued.phase : displayTime(track.duration)}</span>
                   <button type="button" className="waxloom-import-tag-button"
                     aria-label={`Edit tags for ${track.title}`} title="Edit imported artist/title"

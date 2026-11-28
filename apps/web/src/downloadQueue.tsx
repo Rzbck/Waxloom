@@ -13,6 +13,7 @@ export type DownloadItem = {
   updatedAt: number;
   downloaded?: boolean;
   songId?: string;
+  favoritePending?: boolean;
 };
 type Job = { candidate: DiscoveryCandidate; manual: (track: DiscoveryCandidate) => void; selectedSource?: string };
 const MAX_CONCURRENT = 2;
@@ -21,6 +22,8 @@ let items: DownloadItem[] = [];
 const pending: Job[] = [];
 const playlistTargets = new Map<string, PlaylistSummary[]>();
 const playlistJobs = new Set<string>();
+const favoriteTargets = new Set<string>();
+const favoriteJobs = new Set<string>();
 let active = 0;
 let snapshot: readonly DownloadItem[] = [];
 const listeners = new Set<() => void>();
@@ -51,17 +54,40 @@ function hasPlaylistTarget(id: string) {
 function sameText(a: string | undefined, b: string | undefined) {
   return (a ?? "").trim().toLocaleLowerCase() === (b ?? "").trim().toLocaleLowerCase();
 }
-async function indexedSongId(candidate: DiscoveryCandidate, knownId?: string): Promise<string | null> {
+async function indexedSongId(candidate: DiscoveryCandidate, knownId?: string, unique = false): Promise<string | null> {
   if (knownId) return knownId;
   // Never add a different rendition merely because a fuzzy search matched.
   for (let attempt = 0; attempt < 12; attempt += 1) {
     const result = await api.search(`${candidate.artist} ${candidate.title}`, 30);
-    const match = result.songs.find((song) =>
+    const matches = result.songs.filter((song) =>
       sameText(song.artist, candidate.artist) && sameText(song.title, candidate.title));
-    if (match?.id) return match.id;
+    if (unique && matches.length > 1) throw new Error("Several exact versions exist; choose the correct one in the library.");
+    if (matches[0]?.id) return matches[0].id;
     if (attempt < 11) await new Promise<void>((resolve) => window.setTimeout(resolve, 2500));
   }
   return null;
+}
+async function finishFavorite(candidate: DiscoveryCandidate, knownId?: string, completedPhase: DownloadPhase = "indexed") {
+  const id = candidate.recording_mbid;
+  if (!favoriteTargets.has(id) || favoriteJobs.has(id)) return;
+  favoriteJobs.add(id);
+  try {
+    const songId = await indexedSongId(candidate, knownId, true);
+    if (!songId) throw new Error("Track not indexed yet; tap Favorite again to retry.");
+    await api.setStarred(songId, true);
+    change(id, completedPhase, "Added to Favorites", { downloaded: true, songId, favoritePending: false });
+  } catch (error) {
+    change(id, "manual", "Saved, but favorite needs a retry: " + (error instanceof Error ? error.message : "request failed"),
+      { downloaded: true, favoritePending: false, songId: knownId });
+  } finally {
+    favoriteTargets.delete(id);
+    favoriteJobs.delete(id);
+  }
+}
+function markFavorite(id: string) {
+  favoriteTargets.add(id);
+  const item = items.find((entry) => entry.id === id);
+  if (item) change(id, item.phase, "Add to Favorites after indexing", { favoritePending: true });
 }
 async function finishPlaylists(
   candidate: DiscoveryCandidate, knownId?: string, completedPhase: DownloadPhase = "indexed",
@@ -120,6 +146,7 @@ export function enqueueSelectedYouTube(
   authorized: boolean,
   playlist?: PlaylistSummary,
   edits?: { artist: string; title: string },
+  favorite = false,
 ): boolean {
   if (!authorized || !/^[A-Za-z0-9_-]{11}$/.test(track.id)) return false;
   const id = `yt:${track.id}`;
@@ -134,21 +161,31 @@ export function enqueueSelectedYouTube(
   };
   const existing = items.find((item) => item.id === id);
   if (existing?.downloaded) {
+    if (favorite) {
+      markFavorite(id);
+      void finishFavorite(candidate, existing.songId, existing.phase === "existing" ? "existing" : "indexed");
+      if (!playlist) return true;
+    }
     if (!playlist) return false;
     addPlaylistTarget(id, playlist);
     void finishPlaylists(candidate, existing.songId, existing.phase === "existing" ? "existing" : "indexed");
     return true;
   }
   if (existing && ["queued", "searching", "downloading"].includes(existing.phase)) {
+    if (favorite) {
+      markFavorite(id);
+      if (!playlist) return true;
+    }
     if (playlist) addPlaylistTarget(id, playlist);
     return false;
   }
   if (playlist) addPlaylistTarget(id, playlist);
+  if (favorite) favoriteTargets.add(id);
   pending.push({ candidate, selectedSource: url, manual: () => undefined });
   items = [{
     id, artist, title, phase: "queued" as const,
     detail: playlist ? `Queued · add to ${playlist.name}` : "Waiting for a download slot",
-    updatedAt: Date.now(),
+    updatedAt: Date.now(), favoritePending: favorite,
   }, ...items.filter((item) => item.id !== id)].slice(0, MAX_VISIBLE);
   notify();
   pump(); // Existing two-concurrent Discovery download workers, no new service.
@@ -157,16 +194,26 @@ export function enqueueSelectedYouTube(
 
 export function enqueueDiscoveryDownload(
   candidate: DiscoveryCandidate, manual: (track: DiscoveryCandidate) => void, playlist?: PlaylistSummary,
+  favorite = false,
 ): boolean {
   const id = candidate.recording_mbid;
   const existing = items.find((item) => item.id === id);
   if (existing?.downloaded) {
+    if (favorite) {
+      markFavorite(id);
+      void finishFavorite(candidate, existing.songId, existing.phase === "existing" ? "existing" : "indexed");
+      if (!playlist) return true;
+    }
     if (!playlist) return false;
     addPlaylistTarget(id, playlist);
     void finishPlaylists(candidate, existing.songId, existing.phase === "existing" ? "existing" : "indexed");
     return true;
   }
   if (existing && ["queued", "searching", "downloading"].includes(existing.phase)) {
+    if (favorite) {
+      markFavorite(id);
+      if (!playlist) return true;
+    }
     if (!playlist) return false;
     addPlaylistTarget(id, playlist);
     change(id, existing.phase, `Will add to ${playlist.name} after download`);
@@ -182,11 +229,12 @@ export function enqueueDiscoveryDownload(
     try { window.localStorage.setItem(authKey, "true"); } catch { /* Private browsing */ }
   }
   if (playlist) addPlaylistTarget(id, playlist);
+  if (favorite) favoriteTargets.add(id);
   pending.push({ candidate, manual });
   const queued: DownloadItem = {
     id, artist: candidate.artist, title: candidate.title,
     phase: "queued", detail: playlist ? `Download, then add to ${playlist.name}` : "Waiting for an available download slot",
-    updatedAt: Date.now(),
+    updatedAt: Date.now(), favoritePending: favorite,
   };
   items = [queued, ...items.filter((item) => item.id !== id)].slice(0, MAX_VISIBLE);
   notify();
@@ -207,6 +255,7 @@ async function run(job: Job) {
         ? "Source ambiguous: choose it in Imports, then add the indexed song to your playlist."
         : "Source ambiguous — choose the source manually in Imports");
       playlistTargets.delete(id);
+      if (favoriteTargets.delete(id)) change(id, "manual", "Choose the source in Imports, then tap Favorite.", { favoritePending: false });
       manual(candidate);
       return;
     }
@@ -222,6 +271,7 @@ async function run(job: Job) {
       { downloaded: true, songId },
     );
     if (hasPlaylistTarget(id)) await finishPlaylists(candidate, songId, completedPhase);
+    if (favoriteTargets.has(id)) await finishFavorite(candidate, songId, completedPhase);
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Download failed";
     if (!job.selectedSource && /Import failed|No verified music source|\b502\b/i.test(detail)) {
@@ -230,9 +280,11 @@ async function run(job: Job) {
       // verified alternative; keep the failed state actionable.
       change(id, "manual", "Automatic source failed. Select another source in Imports.");
       playlistTargets.delete(id);
+      if (favoriteTargets.delete(id)) change(id, "manual", "Choose the source in Imports, then tap Favorite.", { favoritePending: false });
       manual(candidate);
     } else {
-      change(id, "failed", detail);
+      favoriteTargets.delete(id);
+      change(id, "failed", detail, { favoritePending: false });
     }
   }
 }

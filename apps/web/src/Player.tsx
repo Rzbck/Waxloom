@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 
+import { PreviewFavoriteButton } from "./PreviewFavoriteButton";
 import { api } from "./api";
 import { songDisplayTitle, songDisplayArtist, songDisplayAlbum } from "./albumDisplay";
 import { CoverArtwork, resolveMediaArtwork } from "./CoverArtwork";
@@ -792,6 +793,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (currentPreview) startPreviewPlayback(currentPreview, "preview-resume");
   }
 
+  useEffect(() => {
+    const changed = (event: Event) => {
+      const { id, starred } = (event as CustomEvent<{ id: string; starred: boolean }>).detail;
+      if (currentSong?.id === id) setPlayerStarred(starred);
+      setQueue(existing => existing.some(song => song.id === id) ? existing.map(song => song.id === id ? { ...song, starred: starred ? new Date().toISOString() : undefined } : song) : existing);
+    };
+    window.addEventListener("waxloom-starred-changed", changed);
+    return () => window.removeEventListener("waxloom-starred-changed", changed);
+  }, [currentSong?.id]);
+
+  function queueFavoriteControl(item: Song | PreviewTrack) {
+    return "recording_mbid" in item
+      ? <PreviewFavoriteButton track={item} candidate={item.candidate} onManual={(candidate) => previewManualImportRef.current?.(candidate)} />
+      : <PreviewFavoriteButton track={{ recording_mbid: "library:" + item.id, artist: item.artist ?? "", title: item.title ?? "" }} songId={item.id} />;
+  }
   async function toggleCurrentFavorite() {
     if (!currentSong || playerActionBusy) return;
     const target = !playerStarred;
@@ -1289,10 +1305,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                   const artist = "recording_mbid" in item ? item.artist : item.artist ?? "Unknown artist";
                   const itemDuration = item.duration ?? 0;
                   return (
+                    <div className="waxloom-queue-favorite-row" key={`${item.id}-${index}`}>
                     <button
                       className={`queue-item ${index === activeIndex ? "queue-item-active" : ""}`}
                       type="button"
-                      key={`${item.id}-${index}`}
                       onClick={() => {
                         if (index === activeIndex) {
                           togglePlayback();
@@ -1305,6 +1321,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                       <div><strong>{title}</strong><small>{artist}</small></div>
                       <span>{formatTime(itemDuration)}</span>
                     </button>
+                    {queueFavoriteControl(item)}
+                    </div>
                   );
                 })}
               </div>
@@ -1350,6 +1368,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                 </span>
                 <span className="waxloom-mobile-mini-chevron"><PlayerIcon name="chevron-down" size={22} /></span>
               </button>
+              {currentPreview ? <PreviewFavoriteButton track={currentPreview} candidate={currentPreview.candidate} onManual={(candidate) => previewManualImportRef.current?.(candidate)} className="waxloom-mobile-mini-favorite" />
+                : <button className={"waxloom-mobile-mini-favorite" + (playerStarred ? " is-active" : "")} type="button" onClick={() => void toggleCurrentFavorite()} aria-label={playerStarred ? "Remove from Favorites" : "Add to Favorites"} aria-pressed={playerStarred} disabled={playerActionBusy}><PlayerIcon name="thumbs-up" size={20} /></button>}
               {canDownloadCurrent && (
                 <button className="waxloom-mobile-mini-download" type="button" onClick={downloadPlayingPreview}
                   disabled={["queued", "searching", "downloading", "indexed", "existing"].includes(currentPreviewDownloadPhase ?? "")}
@@ -1407,10 +1427,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                 onClick={openExpandedPlayer} aria-label="Open Now Playing" title="Open Now Playing">
                 <PlayerIcon name="expand" size={19} />
               </button>
+              {currentPreview && <PreviewFavoriteButton track={currentPreview} candidate={currentPreview.candidate} onManual={(candidate) => previewManualImportRef.current?.(candidate)} className="icon-button player-quick-action" />}
               <button className={playerLiked ? "icon-button player-quick-action player-like-action is-favorite" : "icon-button player-quick-action player-like-action"}
                 type="button" onClick={() => void handleLikePlaying()} aria-pressed={playerLiked}
-                title={playerLiked ? "Unlike this song" : "Like this song — more similar music"}
-                aria-label="Favorite playing song" disabled={(!currentSong && !currentPreview) || playerActionBusy}><PlayerIcon name="thumbs-up" size={19} /></button>
+                title={currentPreview ? "More like this in Discovery" : (playerLiked ? "Remove from Favorites" : "Add to Favorites")}
+                aria-label={currentPreview ? "Like preview for recommendations" : "Favorite playing song"} disabled={(!currentSong && !currentPreview) || playerActionBusy}><PlayerIcon name={currentPreview ? "sparkles" : "thumbs-up"} size={19} /></button>
               <button className={playerDisliked ? "icon-button player-quick-action player-dislike-action is-less" : "icon-button player-quick-action player-dislike-action"}
                 type="button" onClick={() => void toggleDislikePlaying()} disabled={playerActionBusy}
                 aria-pressed={playerDisliked}
@@ -1466,12 +1487,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             duration={duration}
             queue={activeQueue.map((song) => ({
               id: song.id, title: songDisplayTitle(song),
-              artist: songDisplayArtist(song), duration: song.duration,
+              artist: songDisplayArtist(song), duration: song.duration, favoriteControl: queueFavoriteControl(song),
             }))}
             index={activeIndex}
             shuffle={shuffle}
             repeat={repeat}
             isFavorite={playerLiked}
+            previewFavorite={currentPreview ? <PreviewFavoriteButton track={currentPreview} candidate={currentPreview.candidate} onManual={(candidate) => previewManualImportRef.current?.(candidate)} className="waxloom-action-favorite" showLabel /> : undefined}
             isDisliked={playerDisliked}
             busy={playerActionBusy}
             feedback={playerActionMessage}

@@ -188,7 +188,7 @@ export default function App() {
     if (route.view === "albums" && albums.length === 0) void loadAlbums("newest");
     if (route.view === "artists" && artists.length === 0) void loadArtists();
     if (route.view === "playlists" && playlists.length === 0) void loadPlaylists();
-    if (route.view === "favorites" && !favorites) void loadFavorites();
+    if (route.view === "favorites") void loadFavorites();
   // Route changes are the only triggers. Listing state is managed by the existing
   // cached list loaders and must NOT retrigger this effect when arrays update.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -386,6 +386,16 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    const changed = (event: Event) => {
+      const { id, starred } = (event as CustomEvent<{ id: string; starred: boolean }>).detail;
+      setStarOverrides(state => ({ ...state, [id]: starred }));
+      if (view === "favorites") void loadFavorites();
+    };
+    window.addEventListener("waxloom-starred-changed", changed);
+    return () => window.removeEventListener("waxloom-starred-changed", changed);
+  }, [view]);
+
   async function loadFavorites() {
     await run(api.starred, setFavorites);
   }
@@ -437,7 +447,6 @@ export default function App() {
     setStarOverrides((state) => ({ ...state, [item.id]: next }));
     try {
       await api.setStarred(item.id, next);
-      if (view === "favorites") await loadFavorites();
     } catch (caught) {
       setStarOverrides((state) => ({ ...state, [item.id]: current }));
       setError(caught instanceof Error ? caught.message : "Could not update favorite.");

@@ -415,3 +415,10 @@ AudioMuse still supplies sonic neighbours for Waxloom's indexed local-library se
 - Local syntax compilation was performed while authoring the Python changes.
 - `scripts/CHECK_DISCOVERY_ENGINE.py` is added as a blocking Windows build invariant and checks: functional weighting, no archive age penalty, fresh/archive/evergreen query coexistence, taste-query influence, and import-vs-Like separation/cross-service reload.
 - Public repository security and Windows build gates must p
+
+## 2026-11-29 - Explicit Favorite access (Web candidate)
+- Dedicated branch `fix/favorite-access-20261129` starts from running Web SHA `e77e81e` (API stays unchanged). Separate worktree; no production rollout or main promotion.
+- Add real Navidrome favorite thumb to Discovery list/vinyl, Imports tracks, compact/full preview player, library vinyl selection and queue/up-next rows. Recommendation votes remain separate and use a clearly differentiated icon/label. For an external track, explicit Favorite action asks whether to import it and uses the existing authorized download/index pipeline, with exact source where available. No migration of old votes.
+- Shared star-change notification refreshes visible favorite list and current queue, and single-flight GET avoids one parallel request per control. Ambiguous local versions are not silently starred. The preview panel reuses the otherwise disabled Instant Mix slot so the five-button layout remains compact.
+- AUTOMATED GATE PASS: TypeScript/Vite build and synthetic isolated Chromium `node apps/web/scripts/favorite-access-smoke.mjs apps/web/dist`: local add/remove, exact-source import+favorite, recommendation independence, compact/full player, queue, Favorites route, desktop vinyl and Imports. No real media imported or library modified. Security gate to be run on staged/exact candidate.
+- IMPLEMENTED / NOT USER VALIDATED: native Swift clients not changed; physical iPhone/Safari and real deployment acceptance pending. NEXT TEST: owner-approved Web-only candidate deployment with rollback to `waxloom-web:ios-audio-e77e81e`, no API change. No implicit deployment/promotion.

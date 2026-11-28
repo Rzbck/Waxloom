@@ -64,6 +64,7 @@ const albumDetailCache = createRequestCache<string, Album>(ALBUM_DETAIL_CACHE_MS
 const artistsCache = createRequestCache<string, ListResponse<Artist>>(LIBRARY_CACHE_MS, 1);
 const youtubeSearchCache = createRequestCache<string, ListResponse<YouTubeCandidate>>(PREVIEW_CACHE_MS, 128);
 const youtubeBrowseCache = createRequestCache<string, YouTubeBrowseResponse>(5 * 60_000, 50);
+const starredCache = createRequestCache<string, StarredResults>(0, 1);
 const discoveryFeedFlight = createSingleFlight<number, DiscoveryFeedResponse>();
 function mediaCoverUrl(coverId?: string, size = 300): string {
   return coverId
@@ -202,11 +203,15 @@ export const api = {
   artist: (id: string) => request<Artist>(`/api/artists/${encodeURIComponent(id)}`),
   song: (id: string) => request<Song>(`/api/songs/${encodeURIComponent(id)}`),
   search: (query: string, count = 40) => request<SearchResults>(`/api/search?q=${encodeURIComponent(query)}&count=${count}`),
-  starred: () => request<StarredResults>("/api/starred"),
-  setStarred: (id: string, starred: boolean) => request<{ ok: boolean }>("/api/starred", {
-    method: "PUT",
-    body: JSON.stringify({ id, starred }),
-  }),
+  starred: () => starredCache.get("all", () => request<StarredResults>("/api/starred")),
+  setStarred: async (id: string, starred: boolean) => {
+    const result = await request<{ ok: boolean }>("/api/starred", {
+      method: "PUT", body: JSON.stringify({ id, starred }),
+    });
+    starredCache.invalidate("all");
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("waxloom-starred-changed", { detail: { id, starred } }));
+    return result;
+  },
   scrobble: (id: string, submission: boolean) => request<{ ok: boolean }>("/api/scrobble", {
     method: "POST",
     body: JSON.stringify({ id, submission }),

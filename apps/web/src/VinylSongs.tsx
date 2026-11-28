@@ -115,6 +115,9 @@ export function VinylSongs({
       </VinylRack>
 
       <div className="waxloom-vinyl-context">
+        <button type="button" className={"waxloom-explicit-favorite" + (starred ? " is-active" : "")}
+          aria-label={starred ? "Remove from Favorites" : "Add to Favorites"} aria-pressed={starred}
+          onClick={() => onToggleStar(selectedSong)}><PlayerIcon name="thumbs-up" size={18} /> {starred ? "Favorited" : "Favorite"}</button>
         <button className="waxloom-vinyl-context-trigger" type="button"
           aria-label={`Options for ${selectedSong.title}`}
           aria-expanded={optionsOpen}

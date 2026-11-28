@@ -79,7 +79,7 @@ export function MarqueeText({
   );
 }
 
-export type MobileQueueItem = { id: string; title: string; artist: string; duration?: number };
+export type MobileQueueItem = { id: string; title: string; artist: string; duration?: number; favoriteControl?: ReactNode };
 
 export type MobilePlayerPanelProps = {
   open: boolean;
@@ -101,6 +101,7 @@ export type MobilePlayerPanelProps = {
   shuffle: boolean;
   repeat: "off" | "all" | "one";
   isFavorite: boolean;
+  previewFavorite?: ReactNode;
   isDisliked: boolean;
   busy: boolean;
   feedback: string | null;
@@ -131,7 +132,7 @@ function timeLabel(seconds: number): string {
 export function MobilePlayerPanel(props: MobilePlayerPanelProps) {
   const {
     open, suspended, onClose, title, artist, album, cover, coverId, coverSeed, isPreview, playing, resolving,
-    currentTime, duration, queue, index, shuffle, repeat, isFavorite, isDisliked, busy,
+    currentTime, duration, queue, index, shuffle, repeat, isFavorite, previewFavorite, isDisliked, busy,
     feedback, playbackError, onPlayPause, onPrevious, onNext, onSeek,
     onShuffle, onRepeat, onFavorite, onDislike, onPlaylist, onMix, downloadPhase, showDownload, onDownload, onQueue, onQueueItem,
   } = props;
@@ -254,7 +255,7 @@ export function MobilePlayerPanel(props: MobilePlayerPanelProps) {
         <button type="button" className={isFavorite ? "waxloom-action-favorite is-active" : "waxloom-action-favorite"}
           aria-label={isPreview ? (isFavorite ? "Unlike preview" : "Like preview") : (isFavorite ? "Remove from favorites" : "Add to favorites")} aria-pressed={isFavorite}
           disabled={busy} onClick={onFavorite}>
-          <PlayerIcon name="thumbs-up" size={25} /><span>{isPreview ? "Like" : "Favorite"}</span>
+          <PlayerIcon name={isPreview ? "sparkles" : "thumbs-up"} size={25} /><span>{isPreview ? "More like this" : "Favorite"}</span>
         </button>
         <button type="button" className={isDisliked ? "waxloom-action-less is-active" : "waxloom-action-less"}
           aria-label={isDisliked ? "Clear dislike" : "Dislike this song"} aria-pressed={isDisliked}
@@ -265,10 +266,10 @@ export function MobilePlayerPanel(props: MobilePlayerPanelProps) {
           disabled={busy} onClick={onPlaylist}>
           <PlayerIcon name="list-plus" size={25} /><span>Playlist</span>
         </button>
-        <button type="button" className="waxloom-action-mix" aria-label="Instant mix"
+        {isPreview && previewFavorite ? previewFavorite : <button type="button" className="waxloom-action-mix" aria-label="Instant mix"
           disabled={isPreview || busy} onClick={onMix}>
           <PlayerIcon name="sparkles" size={25} /><span>Instant mix</span>
-        </button>
+        </button>}
         <button type="button" className="waxloom-action-queue" aria-label="Full play queue"
           onClick={onQueue}>
           <PlayerIcon name="queue" size={25} /><span>Queue</span>
@@ -302,7 +303,8 @@ export function MobilePlayerPanel(props: MobilePlayerPanelProps) {
           </div>
           <div className="console-next-list">
           {nextTracks.map((song, offset) => (
-            <button type="button" className="waxloom-next-item" key={song.id + "-" + offset}
+            <div className="waxloom-queue-favorite-row" key={song.id + "-" + offset}>
+            <button type="button" className="waxloom-next-item"
               onClick={() => onQueueItem(index + 1 + offset)}>
               <span className="waxloom-next-index">{index + 1 + offset + 1}</span>
               <span className="waxloom-next-copy">
@@ -311,6 +313,8 @@ export function MobilePlayerPanel(props: MobilePlayerPanelProps) {
               </span>
               <PlayerIcon name="play" size={18} />
             </button>
+            {song.favoriteControl}
+            </div>
           ))}
           </div>
         </section>

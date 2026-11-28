@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { downloadPhase, enqueueDiscoveryDownload, useDownloads } from "./downloadQueue";
+import { PreviewFavoriteButton } from "./PreviewFavoriteButton";
 import { VinylRack } from "./VinylRack";
 import { PlayerIcon } from "./MobilePlayerPanel";
 
@@ -153,7 +154,7 @@ function DiscoveryTrackCard({
 }
 
 function DiscoveryShelf({
-  items, currentPreviewMbid, playing, rejectingMbid, taste, ownership, onPlayQueue, onQuickAdd, onFeedback, onBadSource, onDismiss,
+  items, currentPreviewMbid, playing, rejectingMbid, taste, ownership, onPlayQueue, onQuickAdd, onFeedback, onBadSource, onDismiss, onManual,
 }: {
   items: DiscoveryCandidate[];
   currentPreviewMbid: string | null;
@@ -161,6 +162,7 @@ function DiscoveryShelf({
   rejectingMbid: string | null;
   taste: TasteState;
   ownership: ReadonlyMap<string, "present" | "absent">;
+  onManual: (candidate: DiscoveryCandidate) => void;
   onPlayQueue: (items: DiscoveryCandidate[], candidate: DiscoveryCandidate) => void;
   onQuickAdd: (candidate: DiscoveryCandidate) => void;
   onFeedback: (candidate: DiscoveryCandidate, value: -1 | 0 | 1) => void;
@@ -213,6 +215,7 @@ function DiscoveryShelf({
           return <div key={id} className={"console-discovery-entry" + (active ? " is-current" : "")}>
             <div className="console-discovery-row">
               <button type="button" className="console-discovery-play" aria-label={"Play " + item.title} onClick={() => { setFollowRequest(v => v + 1); onPlayQueue(items,item); }}><PlayerIcon name={active && playing ? "pause" : "play"} size={20}/><span><strong>{item.title}</strong><small>{item.artist}</small></span></button>
+              <PreviewFavoriteButton track={item} candidate={item} onManual={onManual} />
               {canAdd && <button type="button" disabled={working} aria-label={"Download " + item.title} onClick={() => onQuickAdd(item)}><PlayerIcon name="download" size={18}/></button>}
               <button type="button" aria-label={"Options for " + item.title} aria-expanded={rowOptions === id} onClick={() => setRowOptions(v => v === id ? null : id)}>···</button>
               <button type="button" aria-label={"Remove " + item.title + " from Discovery"} onClick={() => onDismiss(item)}>×</button>
@@ -247,6 +250,7 @@ function DiscoveryShelf({
           ))}
         </VinylRack>
         <div className="waxloom-vinyl-context">
+          <PreviewFavoriteButton track={candidate} candidate={candidate} onManual={onManual} showLabel />
           <button type="button" className="waxloom-vinyl-context-trigger"
             aria-label={`Options for ${candidate.title}`}
             aria-expanded={optionsOpen}
@@ -591,7 +595,7 @@ export function DiscoveryView({ onImportCandidate, active = true }: { onImportCa
         <DiscoveryShelf items={recommendations.slice(0, visibleTarget)}
           currentPreviewMbid={currentPreviewMbid} playing={player.playing}
           rejectingMbid={rejecting} taste={taste} ownership={ownership}
-          onPlayQueue={playDiscoveryQueue} onQuickAdd={addToLibrary}
+          onPlayQueue={playDiscoveryQueue} onQuickAdd={addToLibrary} onManual={onImportCandidate}
           onFeedback={updateFeedback}
           onBadSource={(candidate) => void rejectBadSource(candidate)}
           onDismiss={dismissNeutral} />
